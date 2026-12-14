@@ -3,17 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Floorplan - Blue Horizon Cafe</title>
+    <title>3D Interactive - Blue Horizon Cafe</title>
     <style>
-        body { margin: 0; overflow: hidden; background-color: #1a1d24; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        #info {
+        body { margin: 0; overflow: hidden; background-color: #14171d; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        #hud-left {
             position: absolute; top: 15px; left: 15px; color: #fff;
-            background: rgba(20, 24, 30, 0.8); padding: 12px 18px;
-            border-radius: 8px; border-left: 4px solid #e0a96d;
-            pointer-events: none; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            background: rgba(18, 22, 28, 0.85); padding: 14px 18px;
+            border-radius: 10px; border-left: 4px solid #e0a96d;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4); max-width: 310px;
         }
-        #info h2 { margin: 0 0 5px 0; font-size: 16px; color: #f3c68f; letter-spacing: 0.5px; }
-        #info p { margin: 0; font-size: 12px; color: #cbd5e1; }
+        #hud-left h2 { margin: 0 0 8px 0; font-size: 15px; color: #f3c68f; letter-spacing: 0.5px; }
+        #hud-left p { margin: 4px 0; font-size: 12.5px; color: #cbd5e1; line-height: 1.4; }
+        .key { background: #2d3440; color: #f3c68f; padding: 1px 6px; border-radius: 4px; font-weight: bold; border: 1px solid #475569; }
+        
+        #hud-right {
+            position: absolute; top: 15px; right: 15px; display: flex; flex-direction: column; gap: 8px;
+        }
+        button {
+            background: rgba(24, 29, 38, 0.9); color: #f8fafc; border: 1px solid #475569;
+            padding: 10px 15px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+            transition: all 0.2s; box-shadow: 0 3px 10px rgba(0,0,0,0.3); text-align: left;
+        }
+        button:hover { background: #334155; border-color: #e0a96d; color: #f3c68f; }
+        button.active { background: #b45309; border-color: #fbbf24; color: #fff; }
+
+        #prompt {
+            position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.9); color: #fde047; padding: 10px 22px;
+            border-radius: 25px; border: 1px solid #eab308; font-size: 14px; font-weight: 600;
+            display: none; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
     </style>
     <script type="importmap">
         {
@@ -25,10 +44,21 @@
     </script>
 </head>
 <body>
-    <div id="info">
-        <h2>BLUE HORIZON - 3D ARCHITECTURAL CUTAWAY</h2>
-        <p>Chuột trái: Xoay | Chuột phải: Di chuyển | Cuộn: Phóng to / Thu nhỏ</p>
+    <div id="hud-left">
+        <h2>BLUE HORIZON - 3D INTERACTIVE</h2>
+        <p><span class="key">W A S D</span> / <span class="key">Mũi tên</span> : Đi tham quan</p>
+        <p><span class="key">E</span> : Ngồi vào ghế gần nhất / Đứng dậy</p>
+        <p><span class="key">L</span> : Bật / Tắt hệ thống điện</p>
+        <p><span class="key">C</span> : Đổi góc nhìn (Toàn cảnh / Theo người)</p>
     </div>
+
+    <div id="hud-right">
+        <button id="btn-light" class="active">💡 Đèn quán: ĐANG BẬT (L)</button>
+        <button id="btn-cam">🎥 Camera: Toàn cảnh (C)</button>
+        <button id="btn-sit">🪑 Ngồi xuống / Đứng dậy (E)</button>
+    </div>
+
+    <div id="prompt">Nhấn [E] để ngồi vào ghế</div>
 
     <script type="module">
         import * as THREE from 'three';
@@ -37,10 +67,10 @@
         // 1. KHỞI TẠO SCENE, CAMERA, RENDERER
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x1e2229);
-        scene.fog = new THREE.FogExp2(0x1e2229, 0.008);
+        scene.fog = new THREE.FogExp2(0x1e2229, 0.007);
 
         const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
-        camera.position.set(0, 36, 34);
+        camera.position.set(0, 34, 32);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -54,20 +84,20 @@
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
-        controls.maxPolarAngle = Math.PI / 2.1;
-        controls.target.set(0, 0, 0);
+        controls.maxPolarAngle = Math.PI / 2.05;
 
-        // 2. HỆ THỐNG ÁNH SÁNG
-        const ambientLight = new THREE.AmbientLight(0xfff5e6, 0.7);
+        // 2. HỆ THỐNG ÁNH SÁNG & TRẠNG THÁI BẬT/TẮT ĐIỆN
+        let lightsOn = true;
+        const pointLights = [];
+
+        const ambientLight = new THREE.AmbientLight(0xfff5e6, 0.75);
         scene.add(ambientLight);
 
-        const dirLight = new THREE.DirectionalLight(0xfff0dd, 1.4);
+        const dirLight = new THREE.DirectionalLight(0xfff0dd, 1.35);
         dirLight.position.set(22, 38, 25);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.width = 2048;
         dirLight.shadow.mapSize.height = 2048;
-        dirLight.shadow.camera.near = 10;
-        dirLight.shadow.camera.far = 100;
         const d = 28;
         dirLight.shadow.camera.left = -d;
         dirLight.shadow.camera.right = d;
@@ -76,14 +106,18 @@
         dirLight.shadow.bias = -0.0005;
         scene.add(dirLight);
 
-        // Đèn ấm khu vực quầy bar & sảnh
-        const barLight = new THREE.PointLight(0xffb86c, 18, 18);
-        barLight.position.set(2, 4, -2);
-        scene.add(barLight);
+        function addCafeLight(color, intensity, distance, x, y, z) {
+            const pl = new THREE.PointLight(color, intensity, distance);
+            pl.position.set(x, y, z);
+            scene.add(pl);
+            pointLights.push({ light: pl, defaultIntensity: intensity });
+        }
 
-        const kidsLight = new THREE.PointLight(0xaaddff, 12, 16);
-        kidsLight.position.set(1, 4, -9);
-        scene.add(kidsLight);
+        addCafeLight(0xffb86c, 22, 20, 1.8, 4.2, -2.2);   // Đèn quầy bar
+        addCafeLight(0xffd280, 16, 18, -8.5, 4.0, 0);     // Đèn sảnh bàn tròn
+        addCafeLight(0xaaddff, 14, 16, 0.1, 4.0, -9.4);   // Đèn khu trẻ em
+        addCafeLight(0xffaa44, 15, 16, 8.5, 3.8, 8.5);    // Đèn sảnh đón khách
+        addCafeLight(0xffaa33, 12, 14, -5.5, 2.5, 13.5);  // Đèn hắt bảng hiệu Blue Horizon
 
         // 3. VẬT LIỆU (MATERIALS)
         const mat = {
@@ -98,7 +132,7 @@
             glass: new THREE.MeshPhysicalMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.35, roughness: 0.1 }),
             foliage: new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.8 }),
             foliageLight: new THREE.MeshStandardMaterial({ color: 0x528f44, roughness: 0.75 }),
-            goldGlow: new THREE.MeshStandardMaterial({ color: 0xffd27d, emissive: 0xffa834, emissiveIntensity: 1.5 }),
+            goldGlow: new THREE.MeshStandardMaterial({ color: 0xffd27d, emissive: 0xffa834, emissiveIntensity: 1.6 }),
             kidsBlue: new THREE.MeshStandardMaterial({ color: 0x4a90e2, roughness: 0.4 }),
             kidsYellow: new THREE.MeshStandardMaterial({ color: 0xf5d76e, roughness: 0.6 }),
             kidsFloor: new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.7 }),
@@ -106,7 +140,6 @@
             metalDark: new THREE.MeshStandardMaterial({ color: 0x22252a, metalness: 0.7, roughness: 0.3 })
         };
 
-        // Hàm tiện ích tạo khối hộp có bóng đổ
         function createBox(w, h, d, material, x, y, z, rx = 0, ry = 0, rz = 0) {
             const geo = new THREE.BoxGeometry(w, h, d);
             const mesh = new THREE.Mesh(geo, material);
@@ -118,42 +151,34 @@
             return mesh;
         }
 
-        // Hàm tạo tường kiến trúc cutaway (có viền đỉnh màu tối)
         function createCutWall(w, h, d, x, z) {
             createBox(w, h, d, mat.wallBeige, x, h / 2, z);
             createBox(w + 0.04, 0.15, d + 0.04, mat.wallTopDark, x, h + 0.075, z);
         }
 
-        // 4. NỀN MẶT BẰNG & ĐƯỜNG PHỐ
-        createBox(54, 0.5, 36, mat.pavement, 0, -0.35, 2); // Vỉa hè xung quanh
-        createBox(38, 0.2, 24, mat.marbleFloor, 0, 0, 0);   // Sàn đá marble chính quán
+        // 4. NỀN MẶT BẰNG & KIẾN TRÚC QUÁN BLUE HORIZON
+        createBox(54, 0.5, 36, mat.pavement, 0, -0.35, 2);
+        createBox(38, 0.2, 24, mat.marbleFloor, 0, 0, 0);
 
-        // 5. HỆ THỐNG TƯỜNG BAO & CỘT CHÍNH (CUTAWAY)
         const wallH = 2.6;
-        // Tường hậu (Phía trên)
         createCutWall(38.4, wallH, 0.4, 0, -12);
-        // Tường trái & phải của khối nhà chính
         createCutWall(0.4, wallH, 24, -19, 0);
         createCutWall(0.4, wallH, 24, 19, 0);
 
-        // Hàng rào bao ngoài cùng + đèn hắt hai bên hông
+        // Hàng rào bao ngoài & đèn hắt
         createCutWall(0.35, 1.8, 26, -21.5, 0.5);
         createCutWall(0.35, 1.8, 26, 21.5, 0.5);
         for (let z = -10; z <= 11; z += 3.5) {
-            // Đèn tường trái & phải
             createBox(0.2, 0.35, 0.25, mat.goldGlow, -21.25, 1.1, z);
             createBox(0.2, 0.35, 0.25, mat.goldGlow, 21.25, 1.1, z);
-            // Bồn cây dọc lối đi 2 bên
             createBox(1.4, 0.4, 2.8, mat.foliage, -20.2, 0.2, z);
             createBox(1.4, 0.4, 2.8, mat.foliageLight, 20.2, 0.2, z);
         }
 
-        // 6. MẶT TIỀN PHÍA TRƯỚC (DƯỚI) & BẢNG HIỆU "BLUE HORIZON"
-        // Bức tường bảng hiệu bên trái lối vào
+        // Mặt tiền & Bảng hiệu Blue Horizon
         createCutWall(13, 1.5, 0.45, -5.5, 12);
-        createBox(12.5, 0.4, 0.8, mat.foliage, -5.5, 0.2, 12.6); // Bồn cây chân bảng hiệu
+        createBox(12.5, 0.4, 0.8, mat.foliage, -5.5, 0.2, 12.6);
 
-        // Tạo Texture chữ "Blue Horizon" phát sáng
         const canvas = document.createElement('canvas');
         canvas.width = 1024; canvas.height = 256;
         const ctx = canvas.getContext('2d');
@@ -166,7 +191,7 @@
         ctx.textAlign = 'center';
         ctx.fillText('Blue Horizon', 512, 165);
         const signTex = new THREE.CanvasTexture(canvas);
-        const signMat = new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffaa33, emissiveIntensity: 0.6 });
+        const signMat = new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffaa33, emissiveIntensity: 0.7 });
         createBox(8.5, 1.1, 0.1, signMat, -5.5, 0.85, 12.25);
 
         // Bậc tam cấp sảnh chính
@@ -174,39 +199,34 @@
         createBox(4.2, 0.15, 1.2, mat.stone, 8.5, 0.18, 12.3);
         createBox(4.2, 0.15, 0.6, mat.stone, 8.5, 0.3, 11.9);
 
-        // Khu tiểu cảnh sỏi góc phải dưới
+        // Tiểu cảnh sỏi góc phải dưới
         createCutWall(6.5, 1.4, 0.45, 15.5, 12);
         createBox(5.8, 0.12, 4.2, mat.stone, 15.8, 0.08, 9.6);
         createBox(0.8, 0.7, 0.8, mat.foliage, 13.8, 0.35, 10.8);
 
-        // Các trụ cột vuông mặt tiền
         [-19, -12, -1, 6.2, 10.8, 19].forEach(px => {
             createCutWall(0.8, 2.1, 0.8, px, 12);
             createBox(0.25, 0.35, 0.15, mat.goldGlow, px, 0.9, 12.45);
         });
 
-        // 7. PHÂN CHIA CÁC PHÒNG CHỨC NĂNG BÊN TRONG
-        // Hành lang trái (Khu bàn tròn có dù)
+        // Vách ngăn các khu chức năng
         createCutWall(0.35, wallH, 16.5, -13.2, -1.5);
-        createCutWall(13.5, 1.4, 0.35, -6.5, 7.5); // Vách kính lửng ngăn hiên trước
+        createCutWall(13.5, 1.4, 0.35, -6.5, 7.5);
 
-        // Phòng VIP (Trên - trái giữa)
+        // Phòng VIP
         createCutWall(0.35, wallH, 5.2, -6.2, -9.4);
         createCutWall(6.8, wallH, 0.35, -9.6, -6.8);
-        // Bộ sofa VIP
         createBox(4.2, 0.5, 1.4, mat.fabricCream, -9.6, 0.35, -10.8);
         createBox(2.4, 0.4, 1.1, mat.woodWarm, -9.6, 0.3, -9.2);
 
-        // Khu vui chơi trẻ em (Kids Zone - Trên giữa)
+        // Kids Zone
         createCutWall(0.35, wallH, 5.2, 6.5, -9.4);
-        createCutWall(12.5, 1.1, 0.35, 0.1, -6.8); // Tường thấp ngăn Kids Zone
+        createCutWall(12.5, 1.1, 0.35, 0.1, -6.8);
         createBox(12.3, 0.1, 4.8, mat.kidsFloor, 0.1, 0.12, -9.4);
-        // Bể bóng & cầu trượt
         createBox(5.2, 0.55, 3.6, mat.fabricCream, -3.2, 0.35, -9.6);
-        createBox(4.8, 0.45, 3.2, mat.kidsBlue, -3.2, 0.4, -9.6); // Bóng xanh
-        createBox(1.4, 2.2, 1.4, mat.fabricCream, -5.0, 1.1, -10.5); // Nhà chòi
-        createBox(0.9, 0.15, 2.8, mat.kidsBlue, -3.4, 1.1, -9.8, 0.55, 0, -0.4); // Cầu trượt
-        // Bàn tròn trẻ em & gấu bông
+        createBox(4.8, 0.45, 3.2, mat.kidsBlue, -3.2, 0.4, -9.6);
+        createBox(1.4, 2.2, 1.4, mat.fabricCream, -5.0, 1.1, -10.5);
+        createBox(0.9, 0.15, 2.8, mat.kidsBlue, -3.4, 1.1, -9.8, 0.55, 0, -0.4);
         const teddy = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 16), mat.fabricCream);
         teddy.position.set(5.2, 0.75, -10.6);
         scene.add(teddy);
@@ -214,59 +234,51 @@
         kidsTable.position.set(2.8, 0.3, -9.2);
         scene.add(kidsTable);
 
-        // Khu vệ sinh (WC - Góc trên phải)
+        // WC & Cầu thang & Thang máy
         createCutWall(12.2, wallH, 0.35, 12.8, -6.8);
         for (let wx = 9.5; wx <= 16.5; wx += 2.2) {
             createCutWall(0.2, 2.2, 3.2, wx, -10.2);
-            // Bồn cầu / Lavabo mô phỏng
             createBox(0.5, 0.5, 0.65, mat.barMarble, wx + 1.1, 0.35, -11.2);
         }
-
-        // Khu cầu thang & thang máy (Giữa phải)
         createCutWall(0.35, wallH, 7.5, 13.8, -2.5);
-        // Lồng thang máy kính
         createBox(2.8, 3.2, 2.8, mat.glass, 15.6, 1.6, -2.2);
         createBox(2.9, 0.2, 2.9, mat.metalDark, 15.6, 3.2, -2.2);
-        // Bậc cầu thang bộ
         for (let s = 0; s < 9; s++) {
             createBox(1.6, 0.15, 0.45, mat.woodWarm, 17.8, 0.2 + s * 0.28, -4.5 + s * 0.45);
         }
-
-        // Quầy lễ tân & sảnh vào (Dưới phải)
         createCutWall(0.35, wallH, 6.2, 6.2, 8.5);
         createCutWall(0.35, wallH, 6.2, 11.2, 8.5);
-        createBox(2.6, 1.0, 0.9, mat.woodWarm, 15.2, 0.5, 5.2); // Quầy thu ngân/lễ tân
+        createBox(2.6, 1.0, 0.9, mat.woodWarm, 15.2, 0.5, 5.2);
 
-        // 8. QUẦY BAR PHA CHẾ TRUNG TÂM
+        // Danh sách lưu tọa độ tất cả các ghế có thể ngồi
+        const chairs = [];
+
+        // Quầy Bar trung tâm & 5 ghế bar
         const barX = 1.8, barZ = -2.2;
         createBox(9.6, 1.15, 2.6, mat.barMarble, barX, 0.6, barZ);
         createBox(9.8, 0.12, 2.8, mat.wallBeige, barX, 1.2, barZ);
-        // Tủ kính trưng bày bánh trên quầy bar
         createBox(3.2, 0.85, 0.9, mat.glass, barX - 2.6, 1.65, barZ - 0.5);
-        // Máy pha cà phê & thiết bị
         createBox(1.4, 0.7, 0.8, mat.metalDark, barX + 1.2, 1.55, barZ - 0.5);
 
-        // 5 Ghế bar tròn phía trước quầy
         for (let i = 0; i < 5; i++) {
             const sx = barX - 2.8 + i * 1.4;
+            const sz = barZ + 1.9;
             const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.35, 0.75, 16), mat.fabricCream);
-            stool.position.set(sx, 0.4, barZ + 1.9);
+            stool.position.set(sx, 0.4, sz);
             stool.castShadow = true;
             scene.add(stool);
+            // Đăng ký ghế bar (quay mặt về quầy bar: góc PI)
+            chairs.push({ x: sx, z: sz, seatY: 0.78, rotY: Math.PI });
         }
 
-        // 9. TIỂU CẢNH CÂY XANH & GHẾ BĂNG TRÒN GIỮA SẢNH
+        // Cây xanh giữa sảnh
         const treeX = -6.8, treeZ = -0.8;
         const bench = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.5, 32), mat.woodWarm);
         bench.position.set(treeX, 0.3, treeZ);
-        bench.castShadow = true;
         scene.add(bench);
-
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.8, 12), mat.woodDark);
         trunk.position.set(treeX, 1.1, treeZ);
         scene.add(trunk);
-
-        // Tán cây xanh nhiều lớp
         [[0, 2.3, 0, 1.4], [-0.6, 2.0, 0.5, 1.0], [0.6, 2.1, -0.4, 1.05], [0, 2.8, 0.2, 0.9]].forEach(c => {
             const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(c[3], 1), mat.foliageLight);
             leaf.position.set(treeX + c[0], c[1], treeZ + c[2]);
@@ -274,20 +286,17 @@
             scene.add(leaf);
         });
 
-        // 10. BÀN GHẾ & DÙ CHE (HÀM TÁI SỬ DỤNG)
+        // Bàn ghế & Dù che (Tự động lưu tọa độ từng ghế)
         function createCafeSet(x, z, hasUmbrella = false) {
-            // Mặt bàn gỗ tròn
             const table = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 24), mat.woodWarm);
             table.position.set(x, 0.75, z);
             table.castShadow = true;
             scene.add(table);
 
-            // Chân bàn
             const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.35, 0.75, 16), mat.woodDark);
             leg.position.set(x, 0.38, z);
             scene.add(leg);
 
-            // 4 Ghế xung quanh
             const angles = [Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 4, -3 * Math.PI / 4];
             angles.forEach(a => {
                 const cx = x + Math.cos(a) * 1.15;
@@ -297,11 +306,13 @@
                 seat.castShadow = true;
                 scene.add(seat);
 
-                // Tựa lưng ghế cong
-                const back = createBox(0.55, 0.42, 0.12, mat.fabricCream, cx + Math.cos(a) * 0.28, 0.62, cz + Math.sin(a) * 0.28, 0, -a + Math.PI / 2, 0);
+                createBox(0.55, 0.42, 0.12, mat.fabricCream, cx + Math.cos(a) * 0.28, 0.62, cz + Math.sin(a) * 0.28, 0, -a + Math.PI / 2, 0);
+
+                // Tính góc quay mặt hướng vào tâm bàn (x, z)
+                const faceAngle = Math.atan2(x - cx, z - cz);
+                chairs.push({ x: cx, z: cz, seatY: 0.52, rotY: faceAngle });
             });
 
-            // Dù che nắng (nếu có)
             if (hasUmbrella) {
                 const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 12), mat.woodDark);
                 pole.position.set(x, 1.35, z);
@@ -314,33 +325,245 @@
             }
         }
 
-        // dãy bàn hành lang bên trái (2 bàn trên có dù, 2 bàn dưới không dù)
         createCafeSet(-16.1, -8.5, true);
         createCafeSet(-16.1, -4.2, true);
         createCafeSet(-16.1, 0.5, false);
         createCafeSet(-16.1, 4.8, false);
-
-        // Các cụm bàn trong sảnh chính
         createCafeSet(-10.5, -2.5, false);
         createCafeSet(-10.5, 2.6, false);
         createCafeSet(-6.8, 2.6, false);
         createCafeSet(-3.1, 2.6, false);
-
-        // Cụm ghế sofa & bàn trà khu vực hiên trước (phía dưới)
         createCafeSet(-15.8, 9.6, false);
         createCafeSet(-9.5, 9.6, false);
-        createBox(3.6, 0.55, 1.1, mat.fabricCream, -3.5, 0.35, 8.8); // Sofa dài mặt tiền
+        createBox(3.6, 0.55, 1.1, mat.fabricCream, -3.5, 0.35, 8.8);
         createCafeSet(-3.5, 10.2, false);
 
-        // 11. XỬ LÝ RESIZE & VÒNG LẶP RENDER
+        // =========================================================================
+        // 5. TẠO NHÂN VẬT 3D (HUMAN) CÓ THỂ ĐI BỘ & NGỒI GHẾ
+        // =========================================================================
+        const human = new THREE.Group();
+        // Vị trí khởi đầu ở sảnh vào
+        human.position.set(8.5, 0.1, 9.5);
+        scene.add(human);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xffccaa, roughness: 0.5 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 }); // Áo xanh dương
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 }); // Quần tối màu
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.8 });
+
+        // Đầu & Tóc
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 1.55, 0);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), skinMat);
+        head.castShadow = true;
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.34), hairMat);
+        hair.position.set(0, 0.15, 0);
+        headGroup.add(head, hair);
+        human.add(headGroup);
+
+        // Thân áo
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), shirtMat);
+        torso.position.set(0, 1.07, 0);
+        torso.castShadow = true;
+        human.add(torso);
+
+        // Tay trái & Tay phải (đặt tâm xoay tại vai)
+        function createLimb(w, h, d, material, x, y) {
+            const pivot = new THREE.Group();
+            pivot.position.set(x, y, 0);
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+            mesh.position.set(0, -h / 2, 0);
+            mesh.castShadow = true;
+            pivot.add(mesh);
+            human.add(pivot);
+            return pivot;
+        }
+
+        const leftArm = createLimb(0.15, 0.56, 0.15, skinMat, -0.32, 1.35);
+        const rightArm = createLimb(0.15, 0.56, 0.15, skinMat, 0.32, 1.35);
+        const leftLeg = createLimb(0.18, 0.68, 0.18, pantsMat, -0.13, 0.76);
+        const rightLeg = createLimb(0.18, 0.68, 0.18, pantsMat, 0.13, 0.76);
+
+        // =========================================================================
+        // 6. ĐIỀU KHIỂN DI CHUYỂN, NGỒI GHẾ, BẬT/TẮT ĐIỆN & CAMERA
+        // =========================================================================
+        const keys = {};
+        let isSitting = false;
+        let currentChair = null;
+        let followCam = false;
+        let walkCycle = 0;
+
+        const promptEl = document.getElementById('prompt');
+        const btnLight = document.getElementById('btn-light');
+        const btnCam = document.getElementById('btn-cam');
+        const btnSit = document.getElementById('btn-sit');
+
+        // Hàm Bật / Tắt điện
+        function toggleLights() {
+            lightsOn = !lightsOn;
+            pointLights.forEach(item => {
+                item.light.intensity = lightsOn ? item.defaultIntensity : 0;
+            });
+            mat.goldGlow.emissiveIntensity = lightsOn ? 1.6 : 0;
+            signMat.emissiveIntensity = lightsOn ? 0.7 : 0;
+            ambientLight.intensity = lightsOn ? 0.75 : 0.25;
+            dirLight.intensity = lightsOn ? 1.35 : 0.35;
+            scene.background.setHex(lightsOn ? 0x1e2229 : 0x0b0d12);
+            scene.fog.color.setHex(lightsOn ? 0x1e2229 : 0x0b0d12);
+
+            btnLight.textContent = lightsOn ? '💡 Đèn quán: ĐANG BẬT (L)' : '🌑 Đèn quán: ĐANG TẮT (L)';
+            btnLight.classList.toggle('active', lightsOn);
+        }
+
+        // Hàm Đổi góc nhìn Camera
+        function toggleCamera() {
+            followCam = !followCam;
+            btnCam.textContent = followCam ? '🏃 Camera: Đi theo người (C)' : '🎥 Camera: Toàn cảnh (C)';
+            btnCam.classList.toggle('active', followCam);
+            if (!followCam) {
+                camera.position.set(0, 34, 32);
+                controls.target.set(0, 0, 0);
+            }
+        }
+
+        // Hàm Tìm ghế gần nhất
+        function getNearestChair() {
+            let nearest = null;
+            let minDist = 2.2;
+            for (const ch of chairs) {
+                const dist = Math.hypot(human.position.x - ch.x, human.position.z - ch.z);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = ch;
+                }
+            }
+            return nearest;
+        }
+
+        // Hàm Ngồi xuống / Đứng dậy
+        function toggleSit() {
+            if (isSitting) {
+                // Đứng dậy: bước nhẹ về phía sau ghế
+                isSitting = false;
+                if (currentChair) {
+                    human.position.set(
+                        currentChair.x - Math.sin(currentChair.rotY) * 0.7,
+                        0.1,
+                        currentChair.z - Math.cos(currentChair.rotY) * 0.7
+                    );
+                }
+                leftLeg.rotation.x = 0;
+                rightLeg.rotation.x = 0;
+                leftArm.rotation.x = 0;
+                rightArm.rotation.x = 0;
+                currentChair = null;
+            } else {
+                const chair = getNearestChair();
+                if (chair) {
+                    isSitting = true;
+                    currentChair = chair;
+                    // Đặt nhân vật ngồi lên mặt ghế (hạ trọng tâm xuống để đùi chạm ghế)
+                    human.position.set(chair.x, chair.seatY - 0.68, chair.z);
+                    human.rotation.y = chair.rotY;
+                    // Tư thế gập đùi 90 độ
+                    leftLeg.rotation.x = -Math.PI / 2;
+                    rightLeg.rotation.x = -Math.PI / 2;
+                    leftArm.rotation.x = -0.35;
+                    rightArm.rotation.x = -0.35;
+                }
+            }
+        }
+
+        btnLight.addEventListener('click', toggleLights);
+        btnCam.addEventListener('click', toggleCamera);
+        btnSit.addEventListener('click', toggleSit);
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            keys[k] = true;
+            if (k === 'l') toggleLights();
+            if (k === 'c') toggleCamera();
+            if (k === 'e') toggleSit();
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
+        // 7. VÒNG LẶP CẬP NHẬT CHUYỂN ĐỘNG & RENDER
+        const clock = new THREE.Clock();
+
         function animate() {
             requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            // Xử lý di chuyển nếu đang đứng
+            if (!isSitting) {
+                let moveX = 0;
+                let moveZ = 0;
+                if (keys['w'] || keys['arrowup']) moveZ -= 1;
+                if (keys['s'] || keys['arrowdown']) moveZ += 1;
+                if (keys['a'] || keys['arrowleft']) moveX -= 1;
+                if (keys['d'] || keys['arrowright']) moveX += 1;
+
+                if (moveX !== 0 || moveZ !== 0) {
+                    const len = Math.hypot(moveX, moveZ);
+                    moveX /= len;
+                    moveZ /= len;
+
+                    const speed = 6.5 * delta;
+                    const nextX = human.position.x + moveX * speed;
+                    const nextZ = human.position.z + moveZ * speed;
+
+                    // Giới hạn không đi xuyên tường bao ngoài
+                    if (nextX > -18.2 && nextX < 18.2) human.position.x = nextX;
+                    if (nextZ > -11.2 && nextZ < 13.5) human.position.z = nextZ;
+
+                    // Xoay nhân vật mượt theo hướng đi
+                    const targetAngle = Math.atan2(moveX, moveZ);
+                    human.rotation.y = targetAngle;
+
+                    // Hoạt ảnh đung đưa tay chân
+                    walkCycle += delta * 12;
+                    const swing = Math.sin(walkCycle) * 0.65;
+                    leftLeg.rotation.x = swing;
+                    rightLeg.rotation.x = -swing;
+                    leftArm.rotation.x = -swing * 0.8;
+                    rightArm.rotation.x = swing * 0.8;
+                } else {
+                    // Đứng yên: đưa tay chân về vị trí nghỉ
+                    leftLeg.rotation.x *= 0.85;
+                    rightLeg.rotation.x *= 0.85;
+                    leftArm.rotation.x *= 0.85;
+                    rightArm.rotation.x *= 0.85;
+                }
+
+                // Kiểm tra ghế gần nhất để hiện thông báo gợi ý
+                const nearChair = getNearestChair();
+                if (nearChair) {
+                    promptEl.style.display = 'block';
+                    promptEl.textContent = 'Nhấn [E] để ngồi vào ghế';
+                } else {
+                    promptEl.style.display = 'none';
+                }
+            } else {
+                promptEl.style.display = 'block';
+                promptEl.textContent = 'Đang ngồi nghỉ — Nhấn [E] để đứng dậy';
+            }
+
+            // Camera bám theo nhân vật nếu bật chế độ Follow Cam
+            if (followCam) {
+                const desiredTarget = new THREE.Vector3(human.position.x, human.position.y + 1.2, human.position.z);
+                controls.target.lerp(desiredTarget, 0.12);
+                const desiredCamPos = new THREE.Vector3(human.position.x, human.position.y + 7.5, human.position.z + 9.5);
+                camera.position.lerp(desiredCamPos, 0.08);
+            }
+
             controls.update();
             renderer.render(scene, camera);
         }
